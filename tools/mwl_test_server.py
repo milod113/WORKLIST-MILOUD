@@ -39,6 +39,7 @@ def build_worklist(charset: str) -> list[Dataset]:
         ds.RequestedProcedureID = f"RP{i + 1:03d}"
         ds.StudyInstanceUID = f"1.2.826.0.1.3680043.10.999.{i + 1}"
         ds.ReferringPhysicianName = "MARTIN^Paul"
+        ds.RequestedProcedurePriority = "STAT" if acc == "A26004" else "ROUTINE"
         sps = Dataset()
         sps.Modality = mod
         sps.ScheduledStationAETitle = "SALLE_RADIO_1"

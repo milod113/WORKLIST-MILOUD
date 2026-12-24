@@ -50,10 +50,19 @@ DEFAULTS: dict[str, Any] = {
     "screen_name": "",
     "idle_opacity": 0.6,
     "drawer_width": 360,
-    "drawer_height": 620,
+    "drawer_height": 760,
     "auto_hide_after_copy": False,
     "hide_done": False,
     "start_with_windows": False,
+    # Format du nom copié : {nom} = NOM en majuscules, {prenom} = Prénom
+    "name_format": "{nom} {prenom}",
+    # --- Alertes à l'arrivée d'un nouveau patient
+    "notify_new": True,
+    "notify_duration": 10,          # secondes
+    "sound_enabled": True,
+    "urgent_repeats": 3,            # répétitions du son pour une urgence
+    # --- Sécurité : empreinte PBKDF2 du mot de passe de la configuration ("" = libre)
+    "settings_password": "",
     "configured": False,            # passe à True après le 1er enregistrement
 }
 
@@ -88,6 +97,7 @@ class ConfigManager:
             CREATE TABLE IF NOT EXISTS cache  (id INTEGER PRIMARY KEY CHECK (id = 1),
                                                fetched_at REAL NOT NULL, items TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS done   (key TEXT PRIMARY KEY, marked_at REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS progress (key TEXT PRIMARY KEY, marked_at REAL NOT NULL);
             """
         )
         self._conn.commit()
@@ -153,9 +163,25 @@ class ConfigManager:
                 self._conn.execute("DELETE FROM done WHERE key = ?", (key,))
             self._conn.commit()
 
-    def purge_done(self, days: int = DONE_RETENTION_DAYS) -> None:
+    # ------------------------------------------------------------------ état "en cours"
+    def progress_keys(self) -> set[str]:
+        return {r[0] for r in self._conn.execute("SELECT key FROM progress")}
+
+    def set_progress(self, key: str, active: bool) -> None:
         with self._lock:
-            self._conn.execute("DELETE FROM done WHERE marked_at < ?", (time.time() - days * 86400,))
+            if active:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO progress(key, marked_at) VALUES(?, ?)", (key, time.time())
+                )
+            else:
+                self._conn.execute("DELETE FROM progress WHERE key = ?", (key,))
+            self._conn.commit()
+
+    def purge_done(self, days: int = DONE_RETENTION_DAYS) -> None:
+        limit = time.time() - days * 86400
+        with self._lock:
+            self._conn.execute("DELETE FROM done WHERE marked_at < ?", (limit,))
+            self._conn.execute("DELETE FROM progress WHERE marked_at < ?", (limit,))
             self._conn.commit()
 
     def close(self) -> None:

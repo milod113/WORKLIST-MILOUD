@@ -1,0 +1,6 @@
+# Environnement et fichiers générés
+.venv/
+__pycache__/
+*.pyc
+build/
+*.db

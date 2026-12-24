@@ -46,6 +46,7 @@ class WorklistItem:
     study_uid: str = ""
     requested_procedure_id: str = ""
     referring: str = ""
+    priority: str = ""            # STAT | HIGH | MEDIUM | ROUTINE | LOW (normalisé)
 
     # --- affichage -------------------------------------------------------
     @property
@@ -72,6 +73,15 @@ class WorklistItem:
     @property
     def date_display(self) -> str:
         return format_date_fr(self.scheduled_date)
+
+    @property
+    def urgent(self) -> bool:
+        return self.priority in URGENT_PRIORITIES
+
+    @property
+    def identity(self) -> str:
+        """Nom + prénom normalisés (sans accents, casse, espaces) pour repérer les homonymes."""
+        return " ".join(strip_accents(f"{self.last_name} {self.first_name}").casefold().split())
 
     @property
     def key(self) -> str:
@@ -167,6 +177,23 @@ def normalize_sex(value: Any) -> str:
     return mapping.get(s, s[:1] if s else "")
 
 
+URGENT_PRIORITIES = ("STAT", "HIGH")
+_PRIORITY_MAP = {
+    "STAT": "STAT", "URGENT": "STAT", "URGENCE": "STAT", "U": "STAT", "EMERGENCY": "STAT",
+    "OUI": "STAT", "YES": "STAT", "TRUE": "STAT", "1": "STAT", "VRAI": "STAT",
+    "HIGH": "HIGH", "HAUTE": "HIGH", "ELEVEE": "HIGH", "PRIORITAIRE": "HIGH",
+    "MEDIUM": "MEDIUM", "MOYENNE": "MEDIUM", "NORMAL": "ROUTINE", "NORMALE": "ROUTINE",
+    "ROUTINE": "ROUTINE", "LOW": "LOW", "BASSE": "LOW",
+    "NON": "", "NO": "", "FALSE": "", "0": "", "FAUX": "",
+}
+
+
+def normalize_priority(value: Any) -> str:
+    """Priorité DICOM (0040,1003) ou champ « urgence » d'une API → STAT/HIGH/MEDIUM/ROUTINE/LOW/''."""
+    s = strip_accents(str(value or "")).strip().upper()
+    return _PRIORITY_MAP.get(s, s if s in URGENT_PRIORITIES else "")
+
+
 def split_person_name(pn: Any) -> tuple[str, str]:
     """'DUPONT^Jean^^^=...' → ('DUPONT', 'Jean')."""
     s = str(pn or "").strip()
@@ -223,6 +250,8 @@ def item_from_dataset(ds, fallback_charset: str = "ISO_IR 100") -> WorklistItem:
         study_uid=g(ds, "StudyInstanceUID"),
         requested_procedure_id=g(ds, "RequestedProcedureID"),
         referring=split_person_name(g(ds, "ReferringPhysicianName"))[0],
+        priority=normalize_priority(g(ds, "RequestedProcedurePriority")
+                                    or g(sps, "ScheduledProcedureStepPriority")),
     )
 
 
@@ -290,7 +319,7 @@ class DicomMwlClient:
         for kw in (
             "PatientName", "PatientID", "PatientBirthDate", "PatientSex",
             "AccessionNumber", "RequestedProcedureDescription", "RequestedProcedureID",
-            "StudyInstanceUID", "ReferringPhysicianName",
+            "StudyInstanceUID", "ReferringPhysicianName", "RequestedProcedurePriority",
         ):
             setattr(ds, kw, "")
         sps = Dataset()
@@ -369,6 +398,8 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "uid": ("studyinstanceuid", "studyuid"),
     "rpid": ("requestedprocedureid",),
     "referring": ("referringphysicianname", "referringphysician", "prescripteur", "medecin"),
+    "priority": ("requestedprocedurepriority", "priority", "priorite", "urgence", "urgent",
+                 "isurgent", "emergency"),
 }
 _LIST_KEYS = ("items", "worklist", "worklists", "data", "results", "entries", "exams", "examens", "records")
 _DICOM_TAG = re.compile(r"^[0-9A-Fa-f]{8}$")
@@ -450,6 +481,7 @@ def item_from_mapping(record: dict) -> WorklistItem:
         study_uid=pick("uid"),
         requested_procedure_id=pick("rpid"),
         referring=split_person_name(pick("referring"))[0],
+        priority=normalize_priority(pick("priority")),
     )
 
 
@@ -544,11 +576,15 @@ def demo_items(cfg: dict) -> list[WorklistItem]:
         ("GARCÍA", "José", "099120", "19430130", "M", "A26004", "Bassin de face", "093000"),
         ("BENOÎT", "Chloé", "102004", "20240915", "F", "A26005", "Abdomen sans préparation", "100000"),
         ("ŒHMICHEN", "Gaëtan", "100045", "19770621", "M", "A26006", "Rachis lombaire F+P", "103000"),
+        # homonyme de MÜLLER Hélène (autre patiente : autre ID, autre date de naissance)
+        ("MULLER", "Helene", "103310", "19650514", "F", "A26007", "Cheville droite", "110000"),
     ]
+    urgent = {"A26004"}  # GARCÍA José : urgence
     return [
         WorklistItem(last_name=l, first_name=f, patient_id=pid, birth_date=b, sex=s,
                      accession=acc, exam=exam, modality=mod, scheduled_date=today,
-                     scheduled_time=t, station_ae=cfg.get("station_ae", ""), status="SCHEDULED")
+                     scheduled_time=t, station_ae=cfg.get("station_ae", ""), status="SCHEDULED",
+                     priority="STAT" if acc in urgent else "ROUTINE")
         for l, f, pid, b, s, acc, exam, t in rows
     ]
 

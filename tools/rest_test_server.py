@@ -22,7 +22,7 @@ SIMPLE = [
      "accession": "A26001", "examen": "Thorax face + profil", "modality": "CR",
      "scheduled_datetime": f"{TODAY}T08:15:00"},
     {"nom": "N'DIAYE", "prenom": "Aïssatou", "ipp": "100871", "ddn": "27/02/1991", "sexe": "F",
-     "accession": "A26002", "examen": "Genou droit", "modality": "CR",
+     "accession": "A26002", "examen": "Genou droit", "modality": "CR", "urgence": "oui",
      "scheduled_datetime": f"{TODAY}T08:45:00"},
     {"nom": "MÜLLER", "prenom": "Hélène", "ipp": "101552", "ddn": "2019-08-03", "sexe": "F",
      "accession": "A26003", "examen": "Échographie hanche", "modality": "US",
