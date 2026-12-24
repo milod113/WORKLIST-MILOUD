@@ -1,0 +1,7 @@
+PyQt6>=6.6
+pydicom>=2.4
+pynetdicom>=2.1
+requests>=2.31
+pywin32>=306; sys_platform == "win32"
+# Compilation en .exe
+pyinstaller>=6.10
